@@ -1,0 +1,72 @@
+name: iOS Build & Deploy
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'ios/**'
+      - 'lib/**'
+  pull_request:
+    branches: [main]
+
+env:
+  XCODE_VERSION: "15.0"
+  FASTLANE_LANE: beta
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_${{ env.XCODE_VERSION }}.app
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Install dependencies
+        run: |
+          cd ios
+          pod install --repo-update
+
+      - name: Build & Test
+        run: |
+          xcodebuild test \
+            -workspace ios/App.xcworkspace \
+            -scheme App \
+            -destination 'platform=iOS Simulator,name=iPhone 15,OS=17.0' \
+            -resultBundlePath test-results
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Import Code Signing Certificate
+        uses: apple-actions/import-codesign-certs@v2
+        with:
+          p12-file-base64: ${{ secrets.IOS_P12 }}
+          p12-password: ${{ secrets.IOS_P12_PASSWORD }}
+
+      - name: Run Fastlane
+        env:
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.ASC_API_KEY }}
+        run: bundle exec fastlane ${{ env.FASTLANE_LANE }}

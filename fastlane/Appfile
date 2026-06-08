@@ -1,0 +1,5 @@
+app_identifier("com.mobilecraft.app")
+apple_id("dev@mobilecraft.io")
+team_id("ABCD1234")
+
+itc_team_id("5678")
